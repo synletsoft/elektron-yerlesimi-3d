@@ -3,10 +3,11 @@
 import * as THREE from '../vendor/three.bundle.min.js';
 import { RoundedBoxGeometry, mergeGeometries } from '../vendor/three.bundle.min.js';
 import * as tw from '../core/tween.js';
-import { SUBS, ORBITALS, COLORS, LEVEL_Y, SHAPES, NEUTRONS, symbol, elName } from '../data/chem.js';
+import { SUBS, ORBITALS, LEVEL_Y, SHAPES, NEUTRONS, symbol, elName } from '../data/chem.js';
 import { orbitalGeometry } from './orbitals.js';
 import { makeLabel, removeDeep } from './stage.js';
 import { glowSprite, softDotTexture, PODIUM_TOP } from './environment.js';
+import { PALETTES } from './palette.js';
 
 /** Sahne ölçüleri (birim: yaklaşık metre). */
 export const G = {
@@ -60,13 +61,7 @@ export const VIEW = {
   },
 };
 
-const INK = 0x2b2933;
-const OK = 0x32d74b;
-const NO = 0xff453a;
-const ENERGY = 0xffe21a;
-const TINT = 0xffb43b; // seçim ve ipucu rengi (kehribar)
-const SHELF = 0xc9cdf2; // rafların buzlu cam rengi
-const SHELF_GLOW = 0x4d5285;
+const INK = 0x2b2933; // okların kömür rengi (iki görünümde de aynı); öteki renkler palette.js içindedir
 
 // ---------- ortak geometri ve malzemeler ----------
 function capsuleBetween(a, b, r) {
@@ -133,14 +128,12 @@ function sharedAssets() {
   return shared;
 }
 
-const GLOW = 0.3; // kutuların kendi ışığı (koyu sahnede renkleri canlı tutar)
-
 /** Jöle kıvamında yarı saydam kutu malzemesi: kenarlara doğru koyulaşır ve matlaşır. */
-function jellyMaterial(C, side, opacity, cheap) {
+function jellyMaterial(C, side, opacity, cheap, glow) {
   const params = {
     color: C.base,
     emissive: C.base,
-    emissiveIntensity: GLOW,
+    emissiveIntensity: glow,
     roughness: 0.16,
     metalness: 0,
     transparent: true,
@@ -152,6 +145,7 @@ function jellyMaterial(C, side, opacity, cheap) {
     ? new THREE.MeshStandardMaterial(params)
     : new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 1, clearcoatRoughness: 0.14 });
   const edge = new THREE.Color(C.edge);
+  m.userData.edge = edge; // görünüm değişince kenar rengi buradan güncellenir
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uEdge = { value: edge };
     shader.fragmentShader = shader.fragmentShader
@@ -181,8 +175,9 @@ export function makeArrow(up) {
   return g;
 }
 
-export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}) {
+export function createDiagram(ctx, { atom = true, pool = true, env = null, theme = 'dark' } = {}) {
   const A = sharedAssets();
+  let P = PALETTES[theme].diagram; // etkin görünümün renkleri
   const cheap = ctx.quality.cheap;
   const group = new THREE.Group();
   group.name = 'diyagram';
@@ -196,32 +191,32 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
   const glass = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.07, tubeLen, 10, 28),
     cheap
-      ? new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.1, depthWrite: false })
-      : new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false }),
+      ? new THREE.MeshStandardMaterial({ color: P.tube.glass, transparent: true, opacity: P.tube.glassOpacity, roughness: 0.1, depthWrite: false })
+      : new THREE.MeshPhysicalMaterial({ color: P.tube.glass, transparent: true, opacity: P.tube.glassOpacity, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false }),
   );
   glass.position.y = (G.Y_LO + G.Y_HI) / 2;
   glass.renderOrder = 6;
-  // çekirdek: boşken beyaz, doldukça sarı (oyunun özgün enerji çubuğu)
+  // çekirdek: boşken sönük, doldukça sarı (oyunun özgün enerji çubuğu)
   const coreR = 0.046;
   const empty = new THREE.Mesh(
     new THREE.CylinderGeometry(coreR, coreR, 1, 24),
-    new THREE.MeshStandardMaterial({ color: 0x1b1a28, roughness: 0.5, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: P.tube.empty, roughness: P.tube.emptyRough, metalness: P.tube.emptyMetal }),
   );
-  const liquidMat = new THREE.MeshBasicMaterial({ color: ENERGY, toneMapped: false });
+  const liquidMat = new THREE.MeshBasicMaterial({ color: P.energy, toneMapped: false });
   const liquid = new THREE.Mesh(new THREE.CylinderGeometry(coreR, coreR, 1, 24), liquidMat);
   const capTop = new THREE.Mesh(new THREE.SphereGeometry(coreR, 20, 12), empty.material);
   capTop.position.y = G.Y_HI;
   const capBot = new THREE.Mesh(new THREE.SphereGeometry(coreR, 20, 12), liquidMat);
   capBot.position.y = G.Y_LO;
-  const meniscus = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.011, 10, 40), new THREE.MeshBasicMaterial({ color: 0xfff7a8, toneMapped: false }));
+  const meniscus = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.011, 10, 40), new THREE.MeshBasicMaterial({ color: P.meniscus, toneMapped: false }));
   meniscus.rotation.x = Math.PI / 2;
-  const glow = glowSprite(ENERGY, 0.5, 0.0);
+  const glow = glowSprite(P.energy, 0.5, 0.0);
   glow.renderOrder = 4;
-  const glowTop = glowSprite(0xfff59a, 0.42, 0.0);
+  const glowTop = glowSprite(P.glowTop, 0.42, 0.0);
   glowTop.renderOrder = 5;
   tube.add(empty, liquid, capTop, capBot, meniscus, glow, glowTop, glass);
   // ayak
-  const footMat = new THREE.MeshStandardMaterial({ color: 0x3a394f, roughness: 0.36, metalness: 0.5 });
+  const footMat = new THREE.MeshStandardMaterial({ color: P.foot.color, roughness: P.foot.roughness, metalness: P.foot.metalness });
   const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 0.07, 40), footMat);
   foot.position.y = PODIUM_TOP + 0.035;
   foot.castShadow = true;
@@ -234,8 +229,8 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
   group.add(enerji);
 
   // ---------- raflar ve kutular ----------
-  const shelfMat = new THREE.MeshStandardMaterial({ color: SHELF, emissive: SHELF_GLOW, emissiveIntensity: 0.55, roughness: 0.3, transparent: true, opacity: 0.5 });
-  const tickMat = new THREE.MeshBasicMaterial({ color: 0xf2f0ff, toneMapped: false });
+  const shelfMat = new THREE.MeshStandardMaterial({ color: P.shelf.color, emissive: P.shelf.emissive, emissiveIntensity: P.shelf.glow, roughness: 0.3, transparent: true, opacity: P.shelf.opacity });
+  const tickMat = new THREE.MeshBasicMaterial({ color: P.tick, toneMapped: false });
   const tickGeo = new THREE.TorusGeometry(0.076, 0.0065, 8, 36);
   const backMats = {};
   const shelves = {};
@@ -243,7 +238,7 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     const type = sub[1];
     const n = ORBITALS[type];
     const y = LEVEL_Y[sub];
-    const C = COLORS[type];
+    const C = P.tile[type];
     rows[sub] = [];
     // raf: tüpten kutuların altına uzanır
     const x0 = G.TUBE_X + 0.075;
@@ -259,7 +254,7 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     const lbl = makeLabel(sub, 'ax ' + type);
     lbl.position.set(G.LABEL_X, y + 0.012, G.TD / 2);
     group.add(shelf, tick, lbl);
-    backMats[type] = backMats[type] || jellyMaterial(C, THREE.BackSide, 0.5, cheap);
+    backMats[type] = backMats[type] || jellyMaterial(C, THREE.BackSide, P.tile.back, cheap, P.tile.glow);
     for (let i = 0; i < n; i++) {
       const tile = new THREE.Group();
       tile.position.set(G.X0 + i * G.PITCH, y, 0);
@@ -278,7 +273,7 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
       const orb = new THREE.Mesh(orbitalGeometry(SHAPES[type][i], cheap ? 22 : 36), orbMat);
       orb.scale.setScalar(type === 's' ? 0.08 : 0.092);
       orb.renderOrder = 2;
-      const frontMat = jellyMaterial(C, THREE.FrontSide, 0.66, cheap);
+      const frontMat = jellyMaterial(C, THREE.FrontSide, P.tile.front, cheap, P.tile.glow);
       const front = new THREE.Mesh(A.tile, frontMat);
       front.renderOrder = 3;
       front.castShadow = true;
@@ -305,17 +300,17 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     }
   }
 
-  // üzerine gelinen kutunun çerçevesi (yer varsa beyaz, doluysa kırmızı) ve ipucu çerçevesi
-  const hoverFrame = new THREE.Mesh(A.tileFrame, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+  // üzerine gelinen kutunun çerçevesi (yer varsa zemine karşıt renk, doluysa kırmızı) ve ipucu çerçevesi
+  const hoverFrame = new THREE.Mesh(A.tileFrame, new THREE.MeshBasicMaterial({ color: P.hover, toneMapped: false }));
   hoverFrame.position.z = G.TD / 2 + 0.004;
   hoverFrame.visible = false;
-  const hintFrame = new THREE.Mesh(A.tileFrame, new THREE.MeshBasicMaterial({ color: TINT, transparent: true, opacity: 0.9, toneMapped: false }));
+  const hintFrame = new THREE.Mesh(A.tileFrame, new THREE.MeshBasicMaterial({ color: P.tint, transparent: true, opacity: 0.9, toneMapped: false }));
   hintFrame.position.z = G.TD / 2 + 0.006;
   hintFrame.visible = false;
   group.add(hoverFrame, hintFrame);
 
   // ---------- kaide üzerindeki yumuşak gölgeler ----------
-  const blobMat = (op) => new THREE.MeshBasicMaterial({ map: softDotTexture(), color: 0x05050a, transparent: true, opacity: op, depthWrite: false, toneMapped: false });
+  const blobMat = (op) => new THREE.MeshBasicMaterial({ map: softDotTexture(), color: P.blob.color, transparent: true, opacity: op, depthWrite: false, toneMapped: false });
   const blob = (op) => {
     const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40), blobMat(op));
     m.rotation.x = -Math.PI / 2;
@@ -324,12 +319,12 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     group.add(m);
     return m;
   };
-  const rackShadow = blob(0.6);
+  const rackShadow = blob(P.blob.rack);
   rackShadow.position.x = -0.42;
   rackShadow.position.z = 0.02;
   rackShadow.scale.set(1.35, 0.62, 1);
-  const atomShadow = blob(0.36);
-  const cardShadows = [blob(0.5), blob(0.5)];
+  const atomShadow = blob(P.blob.atom);
+  const cardShadows = [blob(P.blob.card), blob(P.blob.card)];
   function placeShadows() {
     const L = LAYOUTS[mode];
     atomShadow.position.x = L.atom[0];
@@ -351,12 +346,12 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
   group.add(atomG);
   const spin = new THREE.Group(); // yavaşça salınan kısım
   atomG.add(spin);
-  const halo = glowSprite(0xffc98a, 0.5, 0.42);
+  const halo = glowSprite(P.halo.color, 0.5, P.halo.opacity);
   halo.renderOrder = 0;
   spin.add(halo);
   const symHalo = new THREE.Mesh(
     new THREE.RingGeometry(0.382, 0.39, 96),
-    new THREE.MeshBasicMaterial({ color: TINT, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: P.tint, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
   );
   atomG.add(symHalo);
   const TILT = [
@@ -365,7 +360,7 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     [1.28, -0.72],
     [0.62, 1.32],
   ];
-  const ringMat = () => new THREE.MeshBasicMaterial({ color: 0xcfc4ff, transparent: true, opacity: 0.2, toneMapped: false });
+  const ringMat = () => new THREE.MeshBasicMaterial({ color: P.ring.color, transparent: true, opacity: 0.2, toneMapped: false });
   const shells = [1, 2, 3, 4].map((n, k) => {
     const r = 0.095 + n * 0.062;
     const planeG = new THREE.Group();
@@ -375,16 +370,21 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     spin.add(planeG);
     return { r, ring, plane: planeG, es: [], types: '' };
   });
-  const eMats = {
-    s: new THREE.MeshStandardMaterial({ color: COLORS.s.deep, emissive: COLORS.s.deep, emissiveIntensity: 0.55, roughness: 0.3 }),
-    p: new THREE.MeshStandardMaterial({ color: COLORS.p.deep, emissive: COLORS.p.deep, emissiveIntensity: 0.55, roughness: 0.3 }),
-    d: new THREE.MeshStandardMaterial({ color: COLORS.d.deep, emissive: COLORS.d.deep, emissiveIntensity: 0.55, roughness: 0.3 }),
-  };
+  const eMat = (t) => new THREE.MeshStandardMaterial({ color: P.tile[t].deep, emissive: P.tile[t].deep, emissiveIntensity: P.electronGlow, roughness: 0.3 });
+  const eMats = { s: eMat('s'), p: eMat('p'), d: eMat('d') };
   let nucleus = null;
   let nucleusZ = -1;
+  let nucleusKinds = []; // 1: proton, 0: nötron (görünüm değişince yeniden boyamak için)
   const elLabel = makeLabel('', 'el');
   elLabel.position.set(0, -0.43, 0);
   atomG.add(elLabel);
+
+  function paintNucleus() {
+    if (!nucleus) return;
+    const c = new THREE.Color();
+    nucleusKinds.forEach((k, i) => nucleus.setColorAt(i, c.set(k ? P.proton : P.neutron)));
+    nucleus.instanceColor.needsUpdate = true;
+  }
 
   function setNucleus(z) {
     z = Math.max(1, z);
@@ -412,7 +412,6 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     }
     const R = total === 1 ? 0 : r * Math.cbrt(total) * 0.94;
     const m = new THREE.Matrix4();
-    const c = new THREE.Color();
     for (let i = 0; i < total; i++) {
       const f = (i + 0.5) / total;
       const rad = R * Math.cbrt(f);
@@ -420,8 +419,9 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
       const ph = Math.PI * (1 + Math.sqrt(5)) * i;
       m.makeTranslation(rad * Math.cos(ph) * Math.sin(th), rad * Math.cos(th), rad * Math.sin(ph) * Math.sin(th));
       nucleus.setMatrixAt(i, m);
-      nucleus.setColorAt(i, c.set(kinds[i] ? 0xff6f61 : 0xd8d3e6));
     }
+    nucleusKinds = kinds;
+    paintNucleus();
     nucleus.castShadow = true;
     spin.add(nucleus);
     halo.scale.setScalar((R + r) * 6.5);
@@ -435,8 +435,8 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
       perShell[+b.sub[0] - 1] += b.type.repeat(b.e.length);
       total += b.e.length;
       const k = Math.min(2, b.e.length);
-      b.omat.opacity = [0.2, 0.62, 0.96][k];
-      b.omat.emissiveIntensity = [0.2, 0.45, 0.7][k];
+      b.omat.opacity = P.tile.orbOpacity[k];
+      b.omat.emissiveIntensity = P.tile.orbGlow[k];
     }
     shells.forEach((sh, k) => {
       const types = perShell[k];
@@ -449,7 +449,7 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
           return e;
         });
       }
-      sh.ring.material.opacity = types.length ? 0.55 : 0.13;
+      sh.ring.material.opacity = types.length ? P.ring.on : P.ring.off;
     });
     return total;
   }
@@ -466,16 +466,16 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     const body = new THREE.Mesh(
       A.card,
       cheap
-        ? new THREE.MeshStandardMaterial({ color: 0xdcd8ef, emissive: 0x6e6a92, emissiveIntensity: 0.22, roughness: 0.3 })
-        : new THREE.MeshPhysicalMaterial({ color: 0xdcd8ef, emissive: 0x6e6a92, emissiveIntensity: 0.22, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12 }),
+        ? new THREE.MeshStandardMaterial({ color: P.card.color, emissive: P.card.emissive, emissiveIntensity: P.card.glow, roughness: 0.3 })
+        : new THREE.MeshPhysicalMaterial({ color: P.card.color, emissive: P.card.emissive, emissiveIntensity: P.card.glow, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12 }),
     );
-    const frame = new THREE.Mesh(A.cardFrame, new THREE.MeshBasicMaterial({ color: TINT, toneMapped: false }));
+    const frame = new THREE.Mesh(A.cardFrame, new THREE.MeshBasicMaterial({ color: P.tint, toneMapped: false }));
     frame.position.z = 0.0265;
     frame.visible = false;
     const ghost = makeArrow(up);
     ghost.scale.setScalar(G.A_CARD);
     ghost.position.z = 0.03;
-    ghost.children[1].material = new THREE.MeshBasicMaterial({ color: 0xc4bfda });
+    ghost.children[1].material = new THREE.MeshBasicMaterial({ color: P.card.ghost });
     ghost.children[0].visible = false;
     ghost.children[1].castShadow = false;
     ghost.scale.z = 0.02;
@@ -483,7 +483,7 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     arrow.scale.setScalar(G.A_CARD);
     arrow.position.z = 0.052;
     g.add(body, frame, ghost, arrow);
-    g.userData = { up, home: g.position.clone(), arrow, arrowHome: arrow.position.clone(), frame };
+    g.userData = { up, home: g.position.clone(), arrow, arrowHome: arrow.position.clone(), frame, body, ghost };
     g.visible = pool;
     group.add(g);
     return g;
@@ -716,18 +716,18 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
         box.tile.position.x = x;
       },
     });
-    flash(box, NO, 0.9);
+    flash(box, P.no, 0.9);
   }
   function flash(box, hex, dur = 0.8) {
     const c = new THREE.Color(hex);
     tw.fromTo(box.mat.emissive, { r: c.r, g: c.g, b: c.b }, { r: box.base.r, g: box.base.g, b: box.base.b }, { dur });
-    tw.fromTo(box.mat, { emissiveIntensity: 0.85 }, { emissiveIntensity: GLOW }, { dur });
+    tw.fromTo(box.mat, { emissiveIntensity: 0.85 }, { emissiveIntensity: P.tile.glow }, { dur });
   }
 
   const sparkMat = new THREE.SpriteMaterial({ map: softDotTexture(), color: 0xffffff, transparent: true, depthWrite: false, toneMapped: false });
   /** Kutudan yayılan halka ve kıvılcımlar. ok=false ise kırmızı uyarı halkası. */
   function burst(box, ok = true) {
-    const ring = new THREE.Mesh(A.ring, new THREE.MeshBasicMaterial({ color: ok ? OK : NO, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
+    const ring = new THREE.Mesh(A.ring, new THREE.MeshBasicMaterial({ color: ok ? P.ok : P.no, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
     ring.position.set(0, 0, G.TD / 2 + 0.03);
     ring.scale.setScalar(0.5);
     ring.renderOrder = 8;
@@ -744,11 +744,11 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     if (ok) {
       // sevimli bir esneme
       tw.fromTo(box.tile.scale, { x: 1.12, y: 0.84, z: 1.06 }, { x: 1, y: 1, z: 1 }, { dur: 0.5, ease: tw.ease.elasticOut });
-      flash(box, 0xffffff, 0.6);
+      flash(box, P.flash, 0.6);
       if (!cheap && !tw.isQuick()) {
         for (let i = 0; i < 7; i++) {
           const sp = new THREE.Sprite(sparkMat.clone());
-          sp.material.color.set(i % 2 ? 0xfff3a0 : 0xffffff);
+          sp.material.color.set(P.spark[i % 2 ? 0 : 1]);
           const ang = (i / 7) * Math.PI * 2 + box.ph;
           sp.position.set(0, 0, G.TD / 2 + 0.04);
           sp.scale.setScalar(0.07);
@@ -766,18 +766,20 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
         }
       }
     } else {
-      flash(box, NO, 1.1);
+      flash(box, P.no, 1.1);
     }
   }
 
-  /** Üzerine gelinen kutu: yer varsa beyaz, doluysa kırmızı çerçeve. */
+  /** Üzerine gelinen kutu: yer varsa zemine karşıt renkte, doluysa kırmızı çerçeve. */
+  let hoverBox = null;
   function hover(box) {
+    hoverBox = box;
     if (!box) {
       hoverFrame.visible = false;
       return;
     }
     hoverFrame.visible = true;
-    hoverFrame.material.color.set(box.e.length >= 2 ? NO : 0xffffff);
+    hoverFrame.material.color.set(box.e.length >= 2 ? P.no : P.hover);
     hoverFrame.position.set(box.tile.position.x, box.tile.position.y, G.TD / 2 + 0.004);
   }
   let hintBox = null;
@@ -789,19 +791,23 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
   /** Alt katman dolunca rafı kısa süre kehribar rengiyle parlar. */
   function flashShelf(sub) {
     const m = shelves[sub].material;
-    const a = new THREE.Color(TINT);
-    const c = new THREE.Color(SHELF);
-    const g = new THREE.Color(SHELF_GLOW);
+    const a = new THREE.Color(P.tint);
+    const c = new THREE.Color(P.shelf.color);
+    const g = new THREE.Color(P.shelf.emissive);
     tw.fromTo(m.color, { r: a.r, g: a.g, b: a.b }, { r: c.r, g: c.g, b: c.b }, { dur: 1.1, ease: tw.ease.quadIn });
     tw.fromTo(m.emissive, { r: a.r, g: a.g, b: a.b }, { r: g.r, g: g.g, b: g.b }, { dur: 1.1, ease: tw.ease.quadIn });
   }
   /** Bir alt katmanın rafını ve kutularını vurgular (gösterimlerde). */
+  let hiSub = null;
   function highlight(sub, on) {
+    hiSub = on ? sub : null;
     for (const s of SUBS) {
       const hit = on && s === sub;
-      shelves[s].material.color.set(hit ? TINT : SHELF);
-      shelves[s].material.emissive.set(hit ? TINT : SHELF_GLOW);
-      for (const b of rows[s]) b.mat.emissiveIntensity = hit ? 0.62 : GLOW;
+      const m = shelves[s].material;
+      m.color.set(hit ? P.tint : P.shelf.color);
+      m.emissive.set(hit ? P.tint : P.shelf.emissive);
+      m.emissiveIntensity = hit ? P.shelf.hiGlow : P.shelf.glow;
+      for (const b of rows[s]) b.mat.emissiveIntensity = hit ? P.tile.hi : P.tile.glow;
     }
   }
 
@@ -809,8 +815,8 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
   let eNow = 0;
   let eTarget = 0;
   let eAlert = false;
-  const cE = new THREE.Color(ENERGY);
-  const cA = new THREE.Color(0xff5a3c);
+  const cE = new THREE.Color(P.energy);
+  const cA = new THREE.Color(P.energyAlert);
   function setEnergy(E, alert = false) {
     eTarget = Math.max(0, Math.min(1, E));
     eAlert = alert;
@@ -823,12 +829,12 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
   function setSymmetry(on) {
     symOn = on;
   }
-  /** Atomun çevresinde kısa bir ışıltı (soy gaz, küresel simetri). */
-  function shimmer(hex = TINT) {
+  /** Atomun çevresinde kısa bir ışıltı. kind: 'noble' (soy gaz) ya da boş (küresel simetri, kehribar). */
+  function shimmer(kind) {
     if (tw.isQuick()) return;
     const r = new THREE.Mesh(
       new THREE.RingGeometry(0.34, 0.37, 64),
-      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: kind === 'noble' ? P.noble : P.tint, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
     );
     atomG.add(r);
     tw.fromTo(r.scale, { x: 0.4, y: 0.4, z: 0.4 }, { x: 1.55, y: 1.55, z: 1.55 }, { dur: 0.9, ease: tw.ease.cubicOut });
@@ -840,6 +846,87 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
         r.material.dispose();
       },
     });
+  }
+
+  /** Diyagramı verilen görünümün renkleriyle boyar (malzemeler yerinde güncellenir). */
+  function setTheme(name) {
+    P = PALETTES[name].diagram;
+    // enerji tüpü
+    glass.material.color.set(P.tube.glass);
+    glass.material.opacity = P.tube.glassOpacity;
+    empty.material.color.set(P.tube.empty);
+    empty.material.roughness = P.tube.emptyRough;
+    empty.material.metalness = P.tube.emptyMetal;
+    cE.set(P.energy);
+    cA.set(P.energyAlert);
+    liquidMat.color.copy(eAlert ? cA : cE);
+    meniscus.material.color.set(P.meniscus);
+    glowTop.material.color.set(P.glowTop);
+    footMat.color.set(P.foot.color);
+    footMat.roughness = P.foot.roughness;
+    footMat.metalness = P.foot.metalness;
+    tickMat.color.set(P.tick);
+    // raflar ve kutular
+    for (const sub of SUBS) {
+      const m = shelves[sub].material;
+      tw.kill(m.color);
+      tw.kill(m.emissive);
+      m.opacity = P.shelf.opacity;
+    }
+    for (const t of ['s', 'p', 'd']) {
+      const C = P.tile[t];
+      const bm = backMats[t];
+      bm.color.set(C.base);
+      bm.emissive.set(C.base);
+      bm.emissiveIntensity = P.tile.glow;
+      bm.opacity = P.tile.back;
+      bm.userData.edge.set(C.edge);
+      eMats[t].color.set(C.deep);
+      eMats[t].emissive.set(C.deep);
+      eMats[t].emissiveIntensity = P.electronGlow;
+    }
+    for (const b of boxes) {
+      const C = P.tile[b.type];
+      tw.kill(b.mat.emissive);
+      tw.kill(b.mat);
+      b.base.set(C.base);
+      b.mat.color.set(C.base);
+      b.mat.emissive.set(C.base);
+      b.mat.opacity = P.tile.front;
+      b.mat.userData.edge.set(C.edge);
+      b.omat.color.set(C.deep);
+      b.omat.emissive.set(C.deep);
+    }
+    highlight(hiSub, !!hiSub); // raf renkleri ve kutuların ışığı (vurgu varsa korunur)
+    hoverFrame.material.color.set(P.hover);
+    hover(hoverBox);
+    hintFrame.material.color.set(P.tint);
+    // gölgeler
+    rackShadow.material.color.set(P.blob.color);
+    rackShadow.material.opacity = P.blob.rack;
+    atomShadow.material.color.set(P.blob.color);
+    atomShadow.material.opacity = P.blob.atom;
+    for (const b of cardShadows) {
+      b.material.color.set(P.blob.color);
+      b.material.opacity = P.blob.card;
+    }
+    // atom modeli
+    halo.material.color.set(P.halo.color);
+    halo.material.opacity = P.halo.opacity;
+    symHalo.material.color.set(P.tint);
+    for (const sh of shells) sh.ring.material.color.set(P.ring.color);
+    paintNucleus();
+    // ok kartları
+    for (const c of cards) {
+      const m = c.userData.body.material;
+      m.color.set(P.card.color);
+      m.emissive.set(P.card.emissive);
+      m.emissiveIntensity = P.card.glow;
+      c.userData.frame.material.color.set(P.tint);
+      c.userData.ghost.children[1].material.color.set(P.card.ghost);
+    }
+    syncAtom(); // orbital şekillerinin ve yörünge halkalarının saydamlığı
+    update(0); // enerji parıltısının rengi ve saydamlığı (ilk kare de yeni görünümle çizilsin)
   }
 
   let clock = 0;
@@ -872,10 +959,10 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     capTop.material = eNow > 0.995 ? liquidMat : empty.material;
     liquidMat.color.lerp(eAlert ? cA : cE, Math.min(1, dt * 6));
     glow.material.color.copy(liquidMat.color);
-    glow.material.opacity = eNow > 0.004 ? 0.55 : 0;
+    glow.material.opacity = eNow > 0.004 ? P.glowOpacity : 0;
     glow.scale.set(0.34, h + 0.26, 1);
     glow.position.set(0, G.Y_LO + h / 2, -0.02);
-    glowTop.material.opacity = eNow > 0.004 ? 0.8 : 0;
+    glowTop.material.opacity = eNow > 0.004 ? P.glowTopOpacity : 0;
     glowTop.position.set(0, G.Y_LO + h, 0.01);
     glowTop.scale.setScalar(0.34 + Math.sin(clock * 3) * 0.03);
     // seçili kart hafifçe sallanır
@@ -934,6 +1021,7 @@ export function createDiagram(ctx, { atom = true, pool = true, env = null } = {}
     shimmer,
     select,
     setLayout,
+    setTheme,
     showCards,
     cardOf,
     cardFactor,

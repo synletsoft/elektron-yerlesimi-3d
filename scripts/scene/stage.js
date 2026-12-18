@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three.bundle.min.js';
 import { OrbitControls, CSS2DRenderer, CSS2DObject, RoomEnvironment } from '../vendor/three.bundle.min.js';
 import * as tw from '../core/tween.js';
 import { TIERS } from '../core/quality.js';
+import { PALETTES } from './palette.js';
 
 /** Panel bu koşulda sağda (denetçi olarak) durur; değilse altta sayfa olarak açılır. style.css ile aynı koşul. */
 export const SIDE_QUERY = '(min-aspect-ratio: 1/1) and (min-width: 620px), (min-width: 1100px)';
@@ -23,7 +24,7 @@ export function removeDeep(obj) {
   if (obj.parent) obj.parent.remove(obj);
 }
 
-export function createStage({ stage, canvas, topbar, panel, hud, tier, manual = false }) {
+export function createStage({ stage, canvas, topbar, panel, hud, tier, manual = false, theme = 'dark' }) {
   const q = { tier, ...TIERS[tier] };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.aa, alpha: false, powerPreference: 'high-performance' });
   let pixelRatio = Math.min(window.devicePixelRatio || 1, q.prMax);
@@ -39,17 +40,33 @@ export function createStage({ stage, canvas, topbar, panel, hud, tier, manual = 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.5;
 
-  // koyu stüdyo: önden sıcak ana ışık, soldan serin dolgu, arkadan nesneleri fondan ayıran kenar ışığı
-  const hemi = new THREE.HemisphereLight(0xe6e4ff, 0x2a2740, 1.05);
-  const key = new THREE.DirectionalLight(0xfff1de, 2.2);
+  // stüdyo ışıkları: önden ana ışık, soldan dolgu, arkadan nesneleri fondan ayıran kenar ışığı
+  // (renk ve şiddetleri görünüme göre palette.js belirler)
+  const hemi = new THREE.HemisphereLight();
+  const key = new THREE.DirectionalLight();
   key.position.set(2.6, 6.2, 5.2);
-  const fill = new THREE.DirectionalLight(0xa9bcff, 0.6);
+  const fill = new THREE.DirectionalLight();
   fill.position.set(-4.5, 2.2, 3);
-  const rim = new THREE.DirectionalLight(0xb9a6ff, 1.1);
+  const rim = new THREE.DirectionalLight();
   rim.position.set(-1.5, 3.2, -5);
   scene.add(hemi, key, fill, rim);
+  /** Işıkları verilen görünüme göre ayarlar. */
+  const setTheme = (name) => {
+    const L = PALETTES[name].lights;
+    hemi.color.set(L.hemi[0]);
+    hemi.groundColor.set(L.hemi[1]);
+    hemi.intensity = L.hemi[2];
+    key.color.set(L.key[0]);
+    key.intensity = L.key[1];
+    fill.color.set(L.fill[0]);
+    fill.intensity = L.fill[1];
+    rim.color.set(L.rim[0]);
+    rim.intensity = L.rim[1];
+    scene.environmentIntensity = L.env;
+    renderer.toneMappingExposure = L.exposure;
+  };
+  setTheme(theme);
   if (q.shadows) {
     key.castShadow = true;
     key.shadow.mapSize.set(q.shadows, q.shadows);
@@ -97,6 +114,7 @@ export function createStage({ stage, canvas, topbar, panel, hud, tier, manual = 
     onResize: [],
     updaters: [],
     key,
+    setTheme,
   };
 
   // ---------- dokunma ve sürükleme ----------

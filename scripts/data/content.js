@@ -47,6 +47,7 @@ export const HERO = {
 export const UI = {
   devam: 'Devam',
   oyna: 'Yerleştirmeye geç',
+  gorunum: { acik: 'Açık görünüme geç', koyu: 'Koyu görünüme geç' },
   menu: {
     bastan: 'Baştan başla',
     ses: 'Ses',

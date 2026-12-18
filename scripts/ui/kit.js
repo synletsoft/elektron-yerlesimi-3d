@@ -25,6 +25,9 @@ const PATHS = {
   minus: '<path d="M6 12h12"/>',
   plus: '<path d="M12 6v12M6 12h12"/>',
   lock: '<rect x="5.6" y="10.6" width="12.8" height="9.2" rx="2.4" fill="currentColor" stroke="none"/><path d="M8.6 10.6V8.1a3.4 3.4 0 0 1 6.8 0v2.5"/>',
+  // görünüm: açık (güneş) ve koyu (ay)
+  sun: '<circle cx="12" cy="12" r="4.1" fill="currentColor" stroke="none"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5"/>',
+  moon: '<path d="M19.6 14.6A8.1 8.1 0 0 1 9.4 4.4a8.1 8.1 0 1 0 10.2 10.2z" fill="currentColor"/>',
   // ilke simgeleri: basamak basamak yükselen enerji, aynı yönlü üç ok, zıt yönlü iki ok
   aufbau: '<path d="M4 19h4.6v-4.7h4.6V9.7h4.6V5"/>',
   hund: '<path d="M5.5 19V6.6M3 9.3l2.5-2.9L8 9.3M12 19V6.6M9.5 9.3 12 6.4l2.5 2.9M18.5 19V6.6M16 9.3l2.5-2.9L21 9.3"/>',

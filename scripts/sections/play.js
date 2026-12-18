@@ -262,7 +262,7 @@ export function buildPlay(app) {
         }, 'play');
       } else if (NOBLE.includes(z)) {
         tw.after(0.45, () => {
-          D.shimmer(0x72ceff);
+          D.shimmer('noble');
           sfx.play('parilti');
           say(PLAY.soygaz(z));
         }, 'play');

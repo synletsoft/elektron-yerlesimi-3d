@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Elektronların Orbitallere Yerleşme Kuralları</title>
-<meta name="claude:search" content="Synlet'in elektron dizilimi oyununun üç boyutlu sürümü. Öğrenci ↑ ve ↓ oklarını 1s'ten 3d'ye uzanan enerji diyagramındaki orbital kutularına sürükleyerek hidrojenden çinkoya 30 atomu kurar; Aufbau ilkesi, Pauli dışlama ilkesi ve Hund kuralına aykırı hamlede açıklama alır. Koyu, altıgen örgülü laboratuvar sahnesinde pastel jöle kutular, enerji tüpü ve atom modeli; yarı saydam cam paneller, keşif adımları ve kısa bir test vardır. 9. sınıf kimya, orbital şeması etkinliği.">
+<meta name="claude:search" content="Synlet'in elektron dizilimi oyununun üç boyutlu sürümü. Öğrenci ↑ ve ↓ oklarını 1s'ten 3d'ye uzanan enerji diyagramındaki orbital kutularına sürükleyerek hidrojenden çinkoya 30 atomu kurar; Aufbau ilkesi, Pauli dışlama ilkesi ve Hund kuralına aykırı hamlede açıklama alır. Altıgen örgülü stüdyo sahnesinde jöle kutular, enerji tüpü ve atom modeli; yarı saydam cam paneller, keşif adımları ve kısa bir test vardır. İki görünümü var: koyu laboratuvar ve inci beyazı açık stüdyo; sağ üstteki düğmeyle değişir. 9. sınıf kimya, orbital şeması etkinliği.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Aufbau ilkesi, Pauli dışlama ilkesi ve Hund kuralını üç boyutlu enerji diyagramında keşfet: elektronları orbitallere yerleştir, hidrojenden çinkoya 30 atomu kur.">
 <meta name="theme-color" content="#ffffff">
@@ -37,7 +37,10 @@ if (location.protocol === 'file:') document.documentElement.classList.add('file'
 
   <header id="topbar">
     <div id="seg-slot"></div>
-    <button id="more" class="orb glass" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Diğer seçenekler" title="Diğer seçenekler"></button>
+    <div id="tools" class="glass">
+      <button id="theme" class="tb" type="button" role="switch" aria-checked="true" aria-label="Koyu görünüm"></button>
+      <button id="more" class="tb" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Diğer seçenekler" title="Diğer seçenekler"></button>
+    </div>
   </header>
 
   <div id="island-wrap" hidden></div>

@@ -1,5 +1,6 @@
 // Açılış ve yükleme. Synlet açılışı özgün oyundaki gibidir: çubuk 1 saniyede yarıya gelir,
 // kalan yarısı yükleme ilerledikçe dolar; yükleme bitince 0,2 saniye sonra oyun açılır.
+import { theme } from './core/theme.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -34,6 +35,13 @@ const intro = document.getElementById('intro');
 const fill = document.getElementById('fill');
 const bar = fill.parentElement;
 
+// Tarayıcı çubuğunun rengi: Synlet açılışında beyaz, açılış bitince etkin görünümün zemin rengi.
+let introDone = TEST;
+const syncBarColor = () => {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && introDone) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+};
+
 let progress = 0; // gerçek yükleme ilerlemesi (0..1)
 let shown = 0;
 let ready = false;
@@ -53,9 +61,8 @@ function introFrame(now) {
     setTimeout(() => {
       startGame();
       intro.classList.add('done');
-      // beyaz açılıştan koyu sahneye geçerken tarayıcı çubuğunun rengi de değişir
-      const theme = document.querySelector('meta[name="theme-color"]');
-      if (theme) theme.content = '#0e0e15';
+      introDone = true;
+      syncBarColor();
     }, 200);
     return;
   }
@@ -125,21 +132,57 @@ async function boot() {
     hud: document.getElementById('island-wrap'),
   };
   let stage;
+  const builtAs = theme.name; // sahne bu görünümle kurulur
   try {
-    stage = stageMod.createStage({ ...dom, tier, manual: TEST });
+    stage = stageMod.createStage({ ...dom, tier, manual: TEST, theme: builtAs });
   } catch (e) {
     console.error(e);
     fail('Bu cihazda 3B görüntüleme açılamadı.');
     return;
   }
   await new Promise((r) => setTimeout(r, 0));
-  const env = envMod.createEnvironment(stage);
+  const env = envMod.createEnvironment(stage, builtAs);
   // kare hızı düşerse cam yüzeylerin arkasındaki bulanıklık kapatılır
   stage.onLowPower = () => document.documentElement.classList.add('noblur');
   step(0.8);
   await new Promise((r) => setTimeout(r, 0));
-  const D = diagMod.createDiagram(stage, { env });
+  const D = diagMod.createDiagram(stage, { env, theme: builtAs });
   stage.scene.add(D.group);
+
+  // görünüm değişince arayüz (kök öğedeki data-theme) ve 3B sahne birlikte boyanır;
+  // tarayıcı destekliyorsa eski ve yeni görüntü birbirine karışarak geçer
+  const applyTheme = (name) => {
+    document.documentElement.dataset.theme = name;
+    stage.setTheme(name);
+    env.setTheme(name);
+    D.setTheme(name);
+    syncBarColor();
+  };
+  if (theme.name !== builtAs) applyTheme(theme.name); // yükleme sürerken cihazın tercihi değiştiyse
+  theme.onChange((name, animate) => {
+    const paint = () => {
+      applyTheme(name);
+      stage.draw();
+    };
+    const plain = TEST || !animate || tw.isQuick() || document.hidden || typeof document.startViewTransition !== 'function';
+    if (plain) {
+      paint();
+      return;
+    }
+    let done = false;
+    const once = () => {
+      if (done) return;
+      done = true;
+      paint();
+    };
+    try {
+      // art arda dokunuşta önceki geçiş yarıda kesilir; kesilen geçişin reddi hata sayılmaz
+      const t = document.startViewTransition(once);
+      if (t && t.ready) t.ready.catch(() => {});
+    } catch {
+      once(); // geçiş başlatılamazsa görünüm yine de değişir
+    }
+  });
   const H = hudMod.createHud(dom.hud, kit.createPopover(document.getElementById('pop'), dom.stage));
   const ui = panelMod.createUI(dom.stage);
   step(0.9);
@@ -155,7 +198,10 @@ async function boot() {
 
   // 4) uygulama: yeniden yüklemede önceki durum geri gelir
   const begin = (saved) => {
-    const app = appMod.createApp({ stage, env, D, H, ui, saved: saved && typeof saved === 'object' ? saved : {} });
+    saved = saved && typeof saved === 'object' ? saved : {};
+    // yeniden yüklemeden önce seçilmiş görünüm (depolama boş gelirse buradan geri gelir)
+    if (!theme.choice && (saved.tema === 'light' || saved.tema === 'dark')) theme.set(saved.tema, { animate: false });
+    const app = appMod.createApp({ stage, env, D, H, ui, saved });
     if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(app.state)));
     stage.layout();
     app.start(true);
@@ -172,7 +218,7 @@ async function boot() {
     };
     ready = true;
     if (TEST) {
-      window.__app = { app, stage, D, H, env, tw, ui };
+      window.__app = { app, stage, D, H, env, tw, ui, theme };
       document.body.classList.add('ready');
     }
   };

@@ -178,7 +178,11 @@ export function createUI(stage) {
     celebrate() {
       if (isQuick()) return;
       const box = h('div', 'confetti');
-      const colors = ['#ff8f88', '#ffcf8b', '#72ceff', '#ffb43b', '#b9a6ff', '#32d74b', '#ffe21a'];
+      // beyaz zeminde soluk kalmasın diye açık görünümde doygun tonlar kullanılır
+      const colors =
+        document.documentElement.dataset.theme === 'light'
+          ? ['#ff6b60', '#ffa51f', '#34a8ff', '#f59a00', '#8f7bf0', '#30c257', '#ffc400']
+          : ['#ff8f88', '#ffcf8b', '#72ceff', '#ffb43b', '#b9a6ff', '#32d74b', '#ffe21a'];
       for (let i = 0; i < 36; i++) {
         const p = h('i');
         p.style.left = `${6 + Math.random() * 88}%`;

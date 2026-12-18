@@ -5,13 +5,6 @@ export const SUBS = ['1s', '2s', '2p', '3s', '3p', '4s', '3d'];
 
 export const ORBITALS = { s: 1, p: 3, d: 5 };
 
-/** Oyunun renk dili: s mercan, p şeftali, d gök mavisi. */
-export const COLORS = {
-  s: { base: 0xff8f88, deep: 0xf2564e, edge: 0xb9574f, css: '#FF8F88' },
-  p: { base: 0xffcf8b, deep: 0xf79a3c, edge: 0xcb7d51, css: '#FFCF8B' },
-  d: { base: 0x72ceff, deep: 0x2f9be8, edge: 0x427a9b, css: '#72CEFF' },
-};
-
 /** Bağıl enerji diyagramındaki yükseklikler (sahne birimi). Katman içi aralık, katmanlar arası aralıktan küçüktür. */
 export const LEVEL_Y = { '1s': 0, '2s': 0.5, '2p': 0.79, '3s': 1.21, '3p': 1.5, '4s': 1.92, '3d': 2.21 };
 

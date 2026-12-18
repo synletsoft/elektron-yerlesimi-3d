@@ -1,8 +1,11 @@
-// Arka plan: koyu bir laboratuvar stüdyosu.
-// Zemin, grafen tabakasını andıran altıgen bir ağla kaplıdır ve arka duvarla kesintisiz birleşir
-// (sonsuz fon); diyagram, gösteri kaidesinin üzerinde durur. Kaidenin çevresindeki ışık havuzu
-// atomun enerjisiyle ısınır, kural çiğnenince kızarır. Yazılar hep koyu ve sakin bir zemine düşer.
+// Arka plan: bir gösteri stüdyosu. İki görünümü vardır (renkler palette.js içinde):
+//  - koyu: laboratuvar stüdyosu. Kaidenin çevresindeki ışık havuzu zemine ışık ekler.
+//  - açık: inci beyazı sonsuz fon. Derinliği gölgeler verir; ışık havuzu zemini hafifçe renklendirir,
+//    fon bakış açısına göre sedef gibi çok hafif renk değiştirir.
+// Zemin, grafen tabakasını andıran altıgen bir ağla kaplıdır ve arka duvarla kesintisiz birleşir;
+// diyagram, gösteri kaidesinin üzerinde durur. Işık atomun enerjisiyle ısınır, kural çiğnenince kızarır.
 import * as THREE from '../vendor/three.bundle.min.js';
+import { PALETTES } from './palette.js';
 
 export const FLOOR_Y = -0.58;
 export const PODIUM_TOP = -0.4;
@@ -11,7 +14,7 @@ export const PODIUM_R = 2.05;
 // Fon ve zeminin ortak kullandığı renk işlevleri (zemin, uzakta aynı işlevle fona karışır).
 const BACKDROP_GLSL = /* glsl */ `
 uniform vec3 cDeep; uniform vec3 cHaze; uniform vec3 cCool; uniform vec3 cWarm; uniform vec3 cAlert;
-uniform float uEnergy; uniform float uAlert;
+uniform float uEnergy; uniform float uAlert; uniform float uLight;
 // zemindeki ışık havuzunun rengi: enerji yükseldikçe serin mordan kehribara döner
 vec3 glowColor() {
   vec3 g = mix(cCool, cWarm, smoothstep(0.15, 1.0, uEnergy) * 0.8);
@@ -20,10 +23,15 @@ vec3 glowColor() {
 vec3 backdrop(vec3 d) {
   // ufukta hafif aydınlık, yukarı doğru koyulaşan düz bir fon
   vec3 col = mix(cHaze, cDeep, smoothstep(-0.04, 0.46, d.y));
-  // diyagramın arkasında geniş, serin ve yumuşak bir ışık; kural ihlalinde hafifçe ısınır
   float g = pow(max(dot(d, normalize(vec3(0.0, 0.18, -1.0))), 0.0), 2.4);
-  col += mix(cCool, cAlert, uAlert * 0.18) * g * 0.06;
-  return col;
+  // koyu: diyagramın arkasında geniş, serin ve yumuşak bir ışık; kural ihlalinde hafifçe ısınır
+  vec3 dk = col + mix(cCool, cAlert, uAlert * 0.18) * g * 0.06;
+  // açık: arkadan aydınlanan beyaz fon ve sedef parıltısı (bakış açısıyla değişen çok hafif renk oyunu)
+  vec3 lt = mix(col, vec3(1.0), g * 0.78);
+  vec3 nacre = 0.5 + 0.5 * cos(6.2831853 * (vec3(0.0, 0.33, 0.67) + d.x * 0.42 + d.y * 0.95 + 0.08));
+  lt += (nacre - 0.5) * 0.1 * (1.0 - g * 0.45);
+  lt = mix(lt, cAlert, uAlert * 0.06);
+  return mix(dk, lt, uLight);
 }`;
 
 function canvasTexture(w, h, draw) {
@@ -64,14 +72,14 @@ export function glowSprite(color, size, opacity = 1) {
 const FONT = '"Inter Variable", -apple-system, "Segoe UI", system-ui, sans-serif';
 
 /** Kaidenin üst yüzü: ölçü aleti kadranı gibi halkalar, çentikler ve çevresinde ilke adları. */
-function podiumTexture() {
+function podiumTexture(C) {
   const S = 1024;
   return canvasTexture(S, S, (g) => {
     const c = S / 2;
     const base = g.createRadialGradient(c, c, 0, c, c, c);
-    base.addColorStop(0, '#1d1c2a');
-    base.addColorStop(0.62, '#171621');
-    base.addColorStop(1, '#101018');
+    base.addColorStop(0, C.base[0]);
+    base.addColorStop(0.62, C.base[1]);
+    base.addColorStop(1, C.base[2]);
     g.fillStyle = base;
     g.fillRect(0, 0, S, S);
     const ring = (r, w, col) => {
@@ -81,9 +89,9 @@ function podiumTexture() {
       g.strokeStyle = col;
       g.stroke();
     };
-    ring(c - 12, 5, '#ffb43b'); // kehribar kakma halka
-    ring(c - 26, 2, 'rgba(255,255,255,0.2)');
-    for (let i = 1; i <= 5; i++) ring(i * 76, 1.5, 'rgba(255,255,255,0.055)');
+    ring(c - 12, 5, C.inlay); // kehribar kakma halka
+    ring(c - 26, 2, C.ring);
+    for (let i = 1; i <= 5; i++) ring(i * 76, 1.5, C.rings);
     // açı çentikleri
     for (let a = 0; a < 72; a++) {
       const long = a % 6 === 0;
@@ -94,14 +102,14 @@ function podiumTexture() {
       g.moveTo(c + Math.cos(ang) * r0, c + Math.sin(ang) * r0);
       g.lineTo(c + Math.cos(ang) * r1, c + Math.sin(ang) * r1);
       g.lineWidth = long ? 3 : 1.5;
-      g.strokeStyle = long ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.16)';
+      g.strokeStyle = long ? C.tickLong : C.tick;
       g.stroke();
     }
     // çevre yazısı
     const text = 'Aufbau ilkesi   ·   Pauli dışlama ilkesi   ·   Hund kuralı   ·   ';
     const full = text.repeat(2);
     g.font = `600 27px ${FONT}`;
-    g.fillStyle = 'rgba(255,255,255,0.46)';
+    g.fillStyle = C.text;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     // harflerin tepesi dışa bakar: kaidenin karşı kenarındaki yazı, önden bakan kameraya düz görünür
@@ -118,20 +126,21 @@ function podiumTexture() {
   });
 }
 
-export function createEnvironment(ctx) {
+export function createEnvironment(ctx, themeName = 'dark') {
   const { scene } = ctx;
   const group = new THREE.Group();
   group.name = 'ortam';
   scene.add(group);
 
   const uniforms = {
-    cDeep: { value: new THREE.Color(0x0a0a11) },
-    cHaze: { value: new THREE.Color(0x1a1a29) },
-    cCool: { value: new THREE.Color(0x7f86ff) },
-    cWarm: { value: new THREE.Color(0xffb85c) },
-    cAlert: { value: new THREE.Color(0xff5446) },
+    cDeep: { value: new THREE.Color() },
+    cHaze: { value: new THREE.Color() },
+    cCool: { value: new THREE.Color() },
+    cWarm: { value: new THREE.Color() },
+    cAlert: { value: new THREE.Color() },
     uEnergy: { value: 0 },
     uAlert: { value: 0 },
+    uLight: { value: 0 },
   };
 
   // --- fon: kamerayı izleyen kubbe ---
@@ -168,8 +177,9 @@ export function createEnvironment(ctx) {
   // --- zemin: altıgen ağ, ışık havuzu, sığ açıda parlayan yüzey ---
   const floorUniforms = {
     ...uniforms,
-    cFloor: { value: new THREE.Color(0x12121b) },
-    cLine: { value: new THREE.Color(0xb9b4ff) },
+    cFloor: { value: new THREE.Color() },
+    cLine: { value: new THREE.Color() },
+    cShade: { value: new THREE.Color() },
     uPodium: { value: new THREE.Vector3(0, PODIUM_R, 0) },
   };
   const floor = new THREE.Mesh(
@@ -186,7 +196,7 @@ export function createEnvironment(ctx) {
         }`,
       fragmentShader: /* glsl */ `
         varying vec3 vWorld;
-        uniform vec3 cFloor; uniform vec3 cLine; uniform vec3 uPodium;
+        uniform vec3 cFloor; uniform vec3 cLine; uniform vec3 cShade; uniform vec3 uPodium;
         ${BACKDROP_GLSL}
         // Altıgen ızgara: hücre içi konum (xy). Kenara uzaklık hexEdge ile ölçülür.
         vec2 hexCell(vec2 uv) {
@@ -207,9 +217,9 @@ export function createEnvironment(ctx) {
           float R = uPodium.y;
           vec3 glow = glowColor();
 
-          vec3 col = cFloor;
-          // kaidenin çevresinde ışık havuzu
-          col += glow * (0.13 * exp(-d * d / 13.0) + 0.035 * exp(-d * d / 110.0));
+          // kaidenin çevresinde ışık havuzu: koyu zemine ışık ekler, açık zemini renklendirir
+          float pool = 0.13 * exp(-d * d / 13.0) + 0.035 * exp(-d * d / 110.0);
+          vec3 col = mix(cFloor + glow * pool, mix(cFloor, glow, min(0.72, pool * 3.6)), uLight);
 
           // altıgen ağ: kaideden uzaklaştıkça ve ufka yaklaştıkça silinir
           vec2 g = hexCell(vWorld.xz * 2.1);
@@ -218,14 +228,15 @@ export function createEnvironment(ctx) {
           float line = 1.0 - smoothstep(0.009, 0.009 + aa, e);
           float nearK = exp(-d * 0.15);
           float farK = 1.0 - smoothstep(6.0, 22.0, dist);
-          col += mix(cLine, glow, 0.3) * line * nearK * farK * (0.075 + 0.15 * exp(-d * d / 18.0));
+          float lk = line * nearK * farK * (0.075 + 0.15 * exp(-d * d / 18.0));
+          col = mix(col + mix(cLine, glow, 0.3) * lk, mix(col, cLine, min(1.0, lk * 3.8)), uLight);
 
           // sığ açıda fonu yansıtan parlak yüzey
           float fres = pow(1.0 - max(dot(-v, vec3(0.0, 1.0, 0.0)), 0.0), 4.0);
           col = mix(col, backdrop(normalize(reflect(v, vec3(0.0, 1.0, 0.0)))), 0.42 * fres);
 
           // kaidenin temas gölgesi
-          col *= 1.0 - 0.5 * smoothstep(R * 1.55, R * 0.98, d);
+          col *= mix(vec3(1.0), cShade, smoothstep(R * 1.55, R * 0.98, d));
           // uzakta fonla birleşir (sonsuz fon)
           col = mix(col, backdrop(normalize(vec3(v.x, 0.0, v.z))), smoothstep(12.0, 64.0, dist));
           col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -239,7 +250,7 @@ export function createEnvironment(ctx) {
   floor.renderOrder = -9;
   group.add(floor);
 
-  // --- gösteri kaidesi: koyu eloksal, kehribar kakma ---
+  // --- gösteri kaidesi: koyu görünümde eloksal, açık görünümde beyaz seramik; kehribar kakma ---
   const H = PODIUM_TOP - FLOOR_Y;
   const profile = [
     new THREE.Vector2(PODIUM_R - 0.035, 0),
@@ -249,19 +260,18 @@ export function createEnvironment(ctx) {
     new THREE.Vector2(PODIUM_R + 0.055, -H * 0.86),
     new THREE.Vector2(PODIUM_R + 0.07, -H),
   ];
-  const side = new THREE.Mesh(
-    new THREE.LatheGeometry(profile, 96),
-    new THREE.MeshStandardMaterial({ color: 0x1c1b28, roughness: 0.36, metalness: 0.5 }),
-  );
+  // yüksek ve orta kalitede kaide, açık görünümde sedef gibi hafif renk oyunu yapabilen malzemeden yapılır
+  const pearly = !ctx.quality.cheap;
+  const podiumMat = () => (pearly ? new THREE.MeshPhysicalMaterial({ iridescenceIOR: 1.32, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 420 }) : new THREE.MeshStandardMaterial());
+  const sideMat = podiumMat();
+  const side = new THREE.Mesh(new THREE.LatheGeometry(profile, 96), sideMat);
   side.position.y = PODIUM_TOP;
-  const top = new THREE.Mesh(
-    new THREE.CircleGeometry(PODIUM_R - 0.035, 96),
-    new THREE.MeshStandardMaterial({ map: podiumTexture(), roughness: 0.62, metalness: 0.1 }),
-  );
+  const topMat = podiumMat();
+  const top = new THREE.Mesh(new THREE.CircleGeometry(PODIUM_R - 0.035, 96), topMat);
   top.rotation.x = -Math.PI / 2;
   top.position.y = PODIUM_TOP;
   // kaidenin altında ince bir ışık şeridi: rengi enerjiyi izler
-  const stripMat = new THREE.MeshBasicMaterial({ color: 0xffb43b, toneMapped: false });
+  const stripMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const strip = new THREE.Mesh(new THREE.CylinderGeometry(PODIUM_R + 0.076, PODIUM_R + 0.076, 0.014, 96, 1, true), stripMat);
   strip.position.y = FLOOR_Y + 0.009;
   group.add(side, top, strip);
@@ -270,11 +280,44 @@ export function createEnvironment(ctx) {
   let alert = 0;
   let tgtE = 0;
   let tgtA = 0;
-  const cStrip = new THREE.Color(0xffb43b);
-  const cStripAlert = new THREE.Color(0xff5446);
+  const cStrip = new THREE.Color();
+  const cStripAlert = new THREE.Color();
+  const textures = {}; // görünüm adı -> kaide dokusu (ilk kullanımda çizilir)
+
+  /** Sahneyi verilen görünümün renkleriyle boyar. */
+  function setTheme(name) {
+    const P = PALETTES[name].env;
+    uniforms.uLight.value = P.light;
+    uniforms.cDeep.value.set(P.deep);
+    uniforms.cHaze.value.set(P.haze);
+    uniforms.cCool.value.set(P.cool);
+    uniforms.cWarm.value.set(P.warm);
+    uniforms.cAlert.value.set(P.alert);
+    floorUniforms.cFloor.value.set(P.floor);
+    floorUniforms.cLine.value.set(P.line);
+    floorUniforms.cShade.value.setRGB(...P.shade);
+    sideMat.color.set(P.side.color);
+    sideMat.roughness = P.side.roughness;
+    sideMat.metalness = P.side.metalness;
+    textures[name] = textures[name] || podiumTexture(P.tex);
+    topMat.map = textures[name];
+    topMat.roughness = P.top.roughness;
+    topMat.metalness = P.top.metalness;
+    if (pearly) {
+      sideMat.iridescence = P.side.pearl;
+      topMat.iridescence = P.top.pearl;
+    }
+    sideMat.needsUpdate = true;
+    topMat.needsUpdate = true;
+    cStrip.set(P.strip);
+    cStripAlert.set(P.stripAlert);
+    stripMat.color.copy(cStrip).lerp(cStripAlert, alert);
+  }
+  setTheme(themeName);
 
   return {
     group,
+    setTheme,
     /** Işığın rengi: e 0..1 arası enerji, alertOn kural ihlali. */
     setEnergy(e, alertOn = false) {
       tgtE = Math.max(0, Math.min(1, e));

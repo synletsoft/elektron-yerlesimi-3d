@@ -1,7 +1,8 @@
-// Bölümler arası gezinme (üstteki bölümlü denetim), tek menü düğmesi, Hakkında sayfası
-// ve durumun saklanması.
+// Bölümler arası gezinme (üstteki bölümlü denetim), görünüm düğmesi, menü düğmesi,
+// Hakkında sayfası ve durumun saklanması.
 import * as tw from './core/tween.js';
 import { sfx } from './core/audio.js';
+import { theme } from './core/theme.js';
 import { SECTIONS, UI } from './data/content.js';
 import * as K from './ui/kit.js';
 import { buildDiscover } from './sections/discover.js';
@@ -129,6 +130,24 @@ export function createApp({ stage, env, D, H, ui, saved = {} }) {
   const more = $('#more');
   more.innerHTML = K.icon('ellipsis');
   const menu = K.createMenu($('#menu'), stageEl);
+
+  // ---------- görünüm düğmesi: açık / koyu ----------
+  // Simge etkin görünümü gösterir (güneş: açık, ay: koyu). Sahne ve arayüz main.js içinde boyanır.
+  const themeBtn = $('#theme');
+  themeBtn.innerHTML = `<span class="th">${K.icon('sun', 'th-sun')}${K.icon('moon', 'th-moon')}</span>`;
+  const syncTheme = () => {
+    const dark = theme.name === 'dark';
+    themeBtn.setAttribute('aria-checked', dark ? 'true' : 'false');
+    themeBtn.title = dark ? UI.gorunum.acik : UI.gorunum.koyu;
+    app.state.tema = theme.choice; // yeniden yüklemede seçim korunur
+  };
+  themeBtn.addEventListener('click', () => {
+    sfx.play('click');
+    menu.hide(false);
+    theme.toggle();
+  });
+  theme.onChange(syncTheme);
+  syncTheme();
   const root = document.documentElement;
   const canFull = !!(root.requestFullscreen && document.fullscreenEnabled);
   const embedded = (() => {
